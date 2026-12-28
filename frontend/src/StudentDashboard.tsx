@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -68,18 +68,20 @@ export function StudentDashboardPage() {
   const [data, setData] = useState<StudentDashboard | null>(null);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (!session) return;
-    api<StudentDashboard>('/api/dashboard/student')
-      .then(setData)
-      .catch(() => setError('No fue posible cargar tu progreso. Intenta nuevamente.'));
-  }, []);
+  const [firstName, setFirstName] = useState('Estudiante');
+  const [attempt, setAttempt] = useState(0);
 
-  const firstName = useMemo(() => {
-    const raw = session?.email?.split('@')[0] ?? '';
-    if (!raw) return 'Estudiante';
-    return raw.charAt(0).toUpperCase() + raw.slice(1);
-  }, [session?.email]);
+  useEffect(() => {
+    const controller = new AbortController();
+    if (!session?.userId) return;
+    api<StudentDashboard>('/api/dashboard/student', { signal: controller.signal })
+      .then(setData)
+      .catch(() => { if (!controller.signal.aborted) setError('No fue posible cargar tu progreso. Intenta nuevamente.'); });
+    api<{ firstName: string }>('/api/auth/me', { signal: controller.signal })
+      .then(profile => { if (profile.firstName) setFirstName(profile.firstName); })
+      .catch(() => { /* The dashboard does not require a personalized greeting. */ });
+    return () => controller.abort();
+  }, [session?.userId, attempt]);
 
   if (!session) return <Navigate to="/login" replace />;
 
@@ -100,9 +102,9 @@ export function StudentDashboardPage() {
         </div>
       </section>
 
-      {error && <p className="student-dashboard-alert" role="alert">{error}</p>}
+      {error && <div className="student-dashboard-alert" role="alert">{error} <button type="button" onClick={() => { setError(""); setAttempt(value => value + 1); }}>Reintentar</button></div>}
 
-      {!data ? (
+      {error ? null : !data ? (
         <section className="student-dashboard-loading" aria-live="polite">
           <div className="student-dashboard-spinner" />
           <p>Cargando tu espacio de aprendizaje...</p>

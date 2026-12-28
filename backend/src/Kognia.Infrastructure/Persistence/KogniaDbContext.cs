@@ -40,6 +40,7 @@ public sealed class KogniaDbContext(DbContextOptions<KogniaDbContext> options)
             entity.HasKey(x => x.Id);
             entity.Property(x => x.TokenHash).HasMaxLength(128).IsRequired();
             entity.HasIndex(x => x.TokenHash).IsUnique();
+            entity.Property(x => x.RevokedAtUtc).IsConcurrencyToken();
             entity.HasOne<ApplicationUser>()
                 .WithMany()
                 .HasForeignKey(x => x.UserId)

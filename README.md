@@ -58,9 +58,9 @@ El producto actual es una reconstrucción completa del concepto académico origi
 
 | 👤 Integrante | 🆔 Matrícula |
 |---|---|
-| 👨🏻‍💻 Ramon Rosario Rodriguez | A00110961 |
-| 👨🏻‍💻 Eliandres Rodriguez Cepeda | A00112070 |
-| 👨🏻‍💻 Francis Jairo Matias Rosario | A00115261 |
+| 👨🏻‍💻 Ramón Rosario Rodríguez | A00110961 |
+| 👨🏻‍💻 Eliandres Rodríguez Cepeda | A00112070 |
+| 👨🏻‍💻 Francis Jairo Matías Rosario | A00115261 |
 
 La trazabilidad histórica ampliada se conserva en [`docs/original-unapec-project.md`](docs/original-unapec-project.md).
 
@@ -70,7 +70,7 @@ La trazabilidad histórica ampliada se conserva en [`docs/original-unapec-projec
 
 ### 👥 Continuidad por estudiante
 
-**Eliandres Rodriguez Cepeda (A00112070)** participó junto a Francis Jairo Matias Rosario en **Kognia**, correspondiente a **Gestión de Sitios Web (ISO-700)** durante **Mayo - Agosto 2024**. En **Septiembre - Diciembre 2026**, ambos vuelven a coincidir en [**BonitaSoft**](https://github.com/Jairo0811/BonitaSoft), proyecto de **Integración de Aplicaciones con Tecnología Open Source (ISO-815)**.
+**Eliandres Rodríguez Cepeda (A00112070)** participó junto a Francis Jairo Matías Rosario en **Kognia**, correspondiente a **Gestión de Sitios Web (ISO-700)** durante **Mayo - Agosto 2024**. En **Septiembre - Diciembre 2026**, ambos vuelven a coincidir en [**BonitaSoft**](https://github.com/Jairo0811/BonitaSoft), proyecto de **Integración de Aplicaciones con Tecnología Open Source (ISO-815)**.
 
 | Orden | Asignatura | Proyecto | Período |
 |---:|---|---|---|
@@ -238,13 +238,13 @@ dotnet run --project src/Kognia.Api
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
 ### Plantilla de producción
 
-Configure valores fuertes y administrados por entorno para `MSSQL_SA_PASSWORD`, `JWT_KEY` y `PUBLIC_ORIGIN` y ejecute:
+Copie [`.env.example`](.env.example) a `.env`. Configure valores fuertes y administrados por entorno para `MSSQL_SA_PASSWORD`, `JWT_KEY`, `PUBLIC_ORIGIN` (HTTPS) y SMTP. Para una demostración local de la plantilla, el checkout de pago y el correo sin configuración permanecen deshabilitados. Ejecute:
 
 ```bash
 docker compose -f docker-compose.production.yml up -d --build
@@ -259,7 +259,7 @@ Los secretos y credenciales de desarrollo no deben reutilizarse en producción.
 El workflow [`ci.yml`](.github/workflows/ci.yml) valida:
 
 - restore, build y tests del backend;
-- instalación, lint y build del frontend.
+- instalación reproducible, lint, pruebas unitarias, build y smoke tests del frontend con Playwright.
 
 El workflow [`release-candidate.yml`](.github/workflows/release-candidate.yml) actúa como gate adicional de la etapa Release Candidate.
 
@@ -275,6 +275,7 @@ Documentación de cierre:
 
 - [`docs/roadmap.md`](docs/roadmap.md);
 - [`docs/final-block.md`](docs/final-block.md);
+- [Final Engineering Hardening](docs/final-engineering-hardening.md): cambios, pruebas y bloqueos reales;
 - documentos de validación bajo `docs/`.
 
 ---

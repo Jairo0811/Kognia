@@ -10,6 +10,7 @@ type Plan = {
   billingPeriod: number;
   priceAmount: number;
   currency: string;
+  canCheckout: boolean;
 };
 
 type BillingSnapshot = {
@@ -97,7 +98,7 @@ export function BillingPage() {
 
   useEffect(() => {
     api<Plan[]>('/api/billing/plans').then(setPlans).catch(() => setMessage('No fue posible cargar los planes.'));
-    if (session) void loadBilling();
+    if (session) void loadBilling().catch(() => setMessage("No fue posible cargar tu suscripción."));
   }, []);
 
   async function subscribe(planId: string) {
@@ -154,7 +155,7 @@ export function BillingPage() {
               <h3>{plan.name}</h3>
               <p>{plan.description}</p>
               <p>{money(plan.priceAmount, plan.currency)} · {plan.billingPeriod === 1 ? 'anual' : 'mensual'}</p>
-              {session ? <button type="button" onClick={() => void subscribe(plan.id)}>Elegir plan</button> : <Link to="/login">Inicia sesión para suscribirte</Link>}
+              {!plan.canCheckout ? <p>Pagos reales aún no disponibles.</p> : session ? <button type="button" onClick={() => void subscribe(plan.id)}>Elegir plan</button> : <Link to="/login">Inicia sesión para suscribirte</Link>}
             </li>
           ))}
         </ul>
@@ -163,7 +164,7 @@ export function BillingPage() {
       {checkoutToken && (
         <section>
           <h2>Pago sandbox</h2>
-          <p>Token: <code>{checkoutToken}</code></p>
+          <p>Simulación de pago; no se realizará ningún cobro.</p>
           <button type="button" onClick={() => void completeSandbox()}>Completar pago de prueba</button>
         </section>
       )}

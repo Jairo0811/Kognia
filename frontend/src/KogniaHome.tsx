@@ -1,12 +1,10 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getSession } from './lib/api';
+import { api, getSession, logoutSession } from './lib/api';
 
-const courses = [
-  { icon: '⚛', title: 'React 19 y TypeScript', meta: '12h 30m · Intermedio', accent: 'cyan' },
-  { icon: '.NET', title: '.NET 10 y ASP.NET Core', meta: '14h 20m · Intermedio', accent: 'violet' },
-  { icon: 'DB', title: 'SQL Server desde cero', meta: '10h 15m · Inicial', accent: 'blue' },
-  { icon: 'AI', title: 'Inteligencia Artificial', meta: '15h 10m · Intermedio', accent: 'indigo' },
-];
+type Course = { id: string; title: string; summary: string; category: string; level: string; lessons: number };
+type Plan = { id: string; name: string; description: string; priceAmount: number; currency: string; billingPeriod: number; canCheckout: boolean };
+const accents = ['cyan', 'violet', 'blue', 'indigo'];
 
 const features = [
   ['01', 'Aprende a tu ritmo', 'Lecciones organizadas, progreso medible y continuidad entre sesiones.'],
@@ -14,36 +12,24 @@ const features = [
   ['03', 'Crece con datos', 'Dashboards para estudiantes, instructores y administradores con métricas reales.'],
 ];
 
-const plans = [
-  {
-    name: 'Free',
-    price: 'RD$0',
-    cadence: '/mes',
-    description: 'Empieza con acceso básico y descubre la experiencia Kognia.',
-    features: ['Catálogo público', 'Cursos gratuitos seleccionados', 'Progreso básico', 'Cuenta de estudiante'],
-  },
-  {
-    name: 'Premium Mensual',
-    price: 'RD$699',
-    cadence: '/mes',
-    description: 'Acceso completo para aprender, evaluar y certificar tus habilidades.',
-    features: ['Acceso Premium', 'Evaluaciones', 'Certificados verificables', 'Dashboards y progreso', 'Favoritos y notificaciones'],
-    featured: true,
-  },
-  {
-    name: 'Premium Anual',
-    price: 'RD$6,999',
-    cadence: '/año',
-    description: 'Todo Premium con facturación anual y mejor precio efectivo.',
-    features: ['Todo lo de Premium Mensual', 'Pago anual preferencial', 'Acceso continuo durante 12 meses', 'Historial de pagos'],
-  },
-];
-
 export function KogniaHome() {
   const session = getSession();
+  const [courses, setCourses] = useState<Course[] | null>(null);
+  const [plans, setPlans] = useState<Plan[] | null>(null);
+  const [courseError, setCourseError] = useState(false);
+  const [planError, setPlanError] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api<Course[]>('/api/catalog/courses', { signal: controller.signal })
+      .then(setCourses).catch(() => { if (!controller.signal.aborted) setCourseError(true); });
+    api<Plan[]>('/api/billing/plans', { signal: controller.signal })
+      .then(setPlans).catch(() => { if (!controller.signal.aborted) setPlanError(true); });
+    return () => controller.abort();
+  }, []);
 
   return (
-    <main className="k-home" id="main-content">
+    <main className="k-home">
       <section className="k-hero" aria-labelledby="k-hero-title">
         <div className="k-glow k-glow-a" />
         <div className="k-glow k-glow-b" />
@@ -61,7 +47,7 @@ export function KogniaHome() {
             </nav>
             <div className="k-nav-actions">
               {session ? (
-                <Link className="k-btn k-btn-primary" to="/dashboard">Ir al dashboard</Link>
+                <><Link className="k-btn k-btn-primary" to="/dashboard">Ir al dashboard</Link><button className="k-btn k-btn-ghost" type="button" onClick={() => void logoutSession()}>Cerrar sesión</button></>
               ) : (
                 <>
                   <Link className="k-login" to="/login">Iniciar sesión</Link>
@@ -80,20 +66,17 @@ export function KogniaHome() {
                 <a className="k-btn k-btn-primary k-btn-lg" href="#cursos">Explorar cursos <span>→</span></a>
                 <a className="k-btn k-btn-ghost k-btn-lg" href="#planes">Ver planes</a>
               </div>
-              <div className="k-stats" aria-label="Métricas de Kognia">
-                <div><strong>500+</strong><span>Cursos</span></div>
-                <div><strong>120+</strong><span>Instructores</span></div>
-                <div><strong>10K+</strong><span>Estudiantes</span></div>
-                <div><strong>95%</strong><span>Satisfacción</span></div>
-              </div>
+              {courses !== null && <div className="k-stats" aria-label="Catálogo actual">
+                <div><strong>{courses.length}</strong><span>Cursos publicados</span></div>
+              </div>}
             </div>
 
-            <div className="k-hero-visual" aria-label="Vista previa de la experiencia Kognia">
+            <div className="k-hero-visual" aria-label="Vista ilustrativa de la experiencia Kognia">
               <div className="k-orbit k-orbit-1" />
               <div className="k-orbit k-orbit-2" />
               <div className="k-laptop">
                 <div className="k-laptop-screen">
-                  <div className="k-mini-bar"><span className="k-mini-logo">K</span><span>Tu aprendizaje</span><i /></div>
+                  <div className="k-mini-bar"><span className="k-mini-logo">K</span><span>Ejemplo de aprendizaje</span><i /></div>
                   <div className="k-mini-course">
                     <span className="k-course-icon cyan">⚛</span>
                     <div><b>React 19 y TypeScript</b><small>37% completado</small><div className="k-progress"><i style={{ width: '37%' }} /></div></div>
@@ -121,15 +104,16 @@ export function KogniaHome() {
             <div><span className="k-eyebrow">EXPLORA Y AVANZA</span><h2>Cursos destacados</h2></div>
             <span className="k-section-note">Todo empieza aquí, sin salir de la Home.</span>
           </div>
+          {courseError ? <p role="alert">No fue posible cargar el catálogo.</p> : courses === null ? <p role="status">Cargando cursos…</p> : courses.length === 0 ? <p>No hay cursos publicados todavía.</p> : null}
           <div className="k-course-grid">
-            {courses.map((course) => (
-              <article className="k-course-card" key={course.title}>
-                <div className={`k-course-art ${course.accent}`}><span>{course.icon}</span><i /></div>
+            {courses?.slice(0, 4).map((course, index) => (
+              <article className="k-course-card" key={course.id}>
+                <div className={`k-course-art ${accents[index % accents.length]}`}><span>{course.title.slice(0, 2).toUpperCase()}</span><i /></div>
                 <div className="k-course-body">
-                  <span className="k-chip">TECNOLOGÍA</span>
+                  <span className="k-chip">{course.category}</span>
                   <h3>{course.title}</h3>
-                  <p>{course.meta}</p>
-                  <div className="k-course-footer"><span>★ 4.8</span><Link to="/discover">Ver detalles</Link></div>
+                  <p>{course.level} · {course.lessons} lecciones</p>
+                  <div className="k-course-footer"><Link to="/discover">Ver catálogo</Link></div>
                 </div>
               </article>
             ))}
@@ -150,19 +134,17 @@ export function KogniaHome() {
               <p>Comienza gratis o desbloquea la experiencia Premium de Kognia.</p>
             </div>
           </div>
+          {planError ? <p role="alert">No fue posible cargar los planes.</p> : plans === null ? <p role="status">Cargando planes…</p> : plans.length === 0 ? <p>No hay planes disponibles.</p> : null}
           <div className="k-plan-grid">
-            {plans.map((plan) => (
-              <article className={`k-plan-card${plan.featured ? ' is-featured' : ''}`} key={plan.name}>
-                {plan.featured && <span className="k-plan-badge">MÁS POPULAR</span>}
+            {plans?.map((plan) => (
+              <article className="k-plan-card" key={plan.id}>
                 <span className="k-chip">{plan.name.toUpperCase()}</span>
-                <div className="k-plan-price"><strong>{plan.price}</strong><span>{plan.cadence}</span></div>
+                <div className="k-plan-price"><strong>{new Intl.NumberFormat("es-DO", { style: "currency", currency: plan.currency }).format(plan.priceAmount)}</strong><span>{plan.billingPeriod === 1 ? "/año" : "/mes"}</span></div>
                 <p>{plan.description}</p>
-                <ul>
-                  {plan.features.map((feature) => <li key={feature}>✓ {feature}</li>)}
-                </ul>
-                <Link className={`k-btn ${plan.featured ? 'k-btn-primary' : 'k-btn-ghost'} k-plan-cta`} to={session ? '/billing' : '/register'}>
-                  {session ? 'Gestionar plan' : plan.price === 'RD$0' ? 'Comenzar gratis' : 'Elegir plan'}
-                </Link>
+                {!plan.canCheckout ? <p>Pagos reales aún no disponibles.</p> :
+                  <Link className="k-btn k-btn-primary k-plan-cta" to={session ? '/billing' : '/register'}>
+                    {session ? 'Gestionar plan' : plan.priceAmount === 0 ? 'Comenzar gratis' : 'Elegir plan'}
+                  </Link>}
               </article>
             ))}
           </div>

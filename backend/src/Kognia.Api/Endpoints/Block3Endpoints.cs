@@ -29,8 +29,9 @@ public static class Block3Endpoints
     private static string? GetUserId(ClaimsPrincipal principal) =>
         principal.FindFirstValue(ClaimTypes.NameIdentifier);
 
-    private static async Task<IResult> GetPlansAsync(KogniaDbContext db)
+    private static async Task<IResult> GetPlansAsync(KogniaDbContext db, IWebHostEnvironment environment)
     {
+        var sandboxEnabled = environment.IsDevelopment() || environment.IsEnvironment("Testing");
         var plans = await db.SubscriptionPlans.AsNoTracking()
             .Where(x => x.IsActive)
             .OrderBy(x => x.SortOrder)
@@ -42,7 +43,8 @@ public static class Block3Endpoints
                 x.Description,
                 x.BillingPeriod,
                 x.PriceAmount,
-                x.Currency
+                x.Currency,
+                CanCheckout = x.PriceAmount == 0 || sandboxEnabled
             })
             .ToListAsync();
 
@@ -91,13 +93,16 @@ public static class Block3Endpoints
     private static async Task<IResult> StartCheckoutAsync(
         CheckoutRequest request,
         ClaimsPrincipal principal,
-        KogniaDbContext db)
+        KogniaDbContext db,
+        IWebHostEnvironment environment)
     {
         var userId = GetUserId(principal);
         if (userId is null) return Results.Unauthorized();
 
         var plan = await db.SubscriptionPlans.SingleOrDefaultAsync(x => x.Id == request.PlanId && x.IsActive);
         if (plan is null) return Results.NotFound(new { message = "Subscription plan not found." });
+        if (plan.PriceAmount > 0 && !environment.IsDevelopment() && !environment.IsEnvironment("Testing"))
+            return Results.Problem("Paid checkout is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
 
         var existing = await db.Subscriptions
             .Where(x => x.UserId == userId && x.Status == SubscriptionStatus.Active)
