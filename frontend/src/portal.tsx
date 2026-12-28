@@ -1,4 +1,5 @@
-import { NavLink, Route, Routes } from 'react-router-dom';
+import { useSyncExternalStore } from 'react';
+import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faBell,
@@ -22,12 +23,17 @@ import { AcademicCertificatePreviewPageV3, CertificateDetailPageV3 } from './cer
 import { EngagementCatalogPage } from './engagementCatalog';
 import { AnalyticsPage } from './finalBlock';
 import { KogniaHome } from './KogniaHome';
-import { getSession } from './lib/api';
+import { getSession, sessionSnapshot, subscribeSession } from './lib/api';
 
 export function Portal() {
+  useSyncExternalStore(subscribeSession, sessionSnapshot);
   const session = getSession();
   const isInstructor = session?.roles.some((role) => role === 'Instructor' || role === 'Administrator') ?? false;
   const isAdmin = session?.roles.includes('Administrator') ?? false;
+
+  const loginRequired = (element: React.ReactElement, allowed = true) =>
+    !session ? <Navigate to="/login" replace /> :
+      !allowed ? <main><h1>Acceso restringido</h1><p>Tu cuenta no tiene los permisos necesarios.</p><Link to="/">Volver al inicio</Link></main> : element;
 
   return <>
     <a className="skip-link" href="#main-content">Saltar al contenido principal</a>
@@ -59,18 +65,18 @@ export function Portal() {
         <Route path="/" element={<KogniaHome />} />
         <Route path="/discover" element={<EngagementCatalogPage />} />
         <Route path="/billing" element={<BillingPage />} />
-        <Route path="/dashboard" element={<StudentDashboardPage />} />
-        <Route path="/analytics" element={<AnalyticsPage />} />
-        <Route path="/instructor/dashboard" element={<InstructorDashboardPage />} />
+        <Route path="/dashboard" element={loginRequired(<StudentDashboardPage />)} />
+        <Route path="/analytics" element={loginRequired(<AnalyticsPage />)} />
+        <Route path="/instructor/dashboard" element={loginRequired(<InstructorDashboardPage />, isInstructor)} />
         <Route path="/certificates" element={<CertificatesPage />} />
         <Route path="/certificates/view/:verificationCode" element={<CertificateDetailPageV3 />} />
         <Route path="/certificates/verify/:verificationCode" element={<CertificateVerifyPage />} />
         <Route path="/certificates/demo/:studentKey" element={<AcademicCertificatePreviewPageV3 />} />
-        <Route path="/favorites" element={<FavoritesPage />} />
-        <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/favorites" element={loginRequired(<FavoritesPage />)} />
+        <Route path="/notifications" element={loginRequired(<NotificationsPage />)} />
         <Route path="/courses/:courseId/reviews" element={<CourseReviewsPage />} />
-        <Route path="/admin" element={<AdminPage />} />
-        <Route path="/*" element={<App />} />
+        <Route path="/admin" element={loginRequired(<AdminPage />, isAdmin)} />
+        <Route path="/*" element={<App key={session?.userId ?? "anonymous"} />} />
       </Routes>
     </div>
   </>;

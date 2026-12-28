@@ -1,9 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
-import { api, AuthSession, clearSession, getSession, saveSession } from './lib/api';
+import { api, AuthSession, logoutSession, getSession, saveSession } from './lib/api';
 import {
-  CertificateVerifyPage,
-  CertificatesPage,
   InstructorAssessmentsPage,
   LearningCoursePage,
   MyLearningPage,
@@ -61,7 +59,7 @@ function Layout({ children }: { children: React.ReactNode }) {
   const session = getSession();
   const navigate = useNavigate();
   const logout = () => {
-    clearSession();
+    void logoutSession();
     navigate('/');
   };
 
@@ -91,27 +89,17 @@ function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
-function HomePage() {
-  return (
-    <Layout>
-      <main>
-        <h1>Kognia</h1>
-        <p>Aprende. Avanza. Domina.</p>
-        <p>Una plataforma de aprendizaje por suscripción para desarrollar habilidades medibles.</p>
-        <Link to="/courses">Explorar cursos</Link>
-      </main>
-    </Layout>
-  );
-}
-
 function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
+    setBusy(true);
     setError('');
     try {
       const session = await api<AuthSession>('/api/auth/login', {
@@ -122,7 +110,7 @@ function LoginPage() {
       navigate('/');
     } catch {
       setError('No fue posible iniciar sesión. Verifica tus credenciales y la confirmación del correo.');
-    }
+    } finally { setBusy(false); }
   }
 
   return (
@@ -130,12 +118,12 @@ function LoginPage() {
       <main>
         <h1>Iniciar sesión</h1>
         <form onSubmit={submit}>
-          <label>Correo electrónico<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
-          <label>Contraseña<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
-          <button type="submit">Entrar</button>
+          <label>Correo electrónico<input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+          <label>Contraseña<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+          <button type="submit" disabled={busy}>{busy ? "Entrando…" : "Entrar"}</button>
         </form>
         {error && <p role="alert">{error}</p>}
-        <Link to="/forgot-password">¿Olvidaste tu contraseña?</Link>
+        <Link to="/forgot-password">¿Olvidaste tu contraseña?</Link>{' '}<Link to="/resend-confirmation">Reenviar confirmación</Link>
       </main>
     </Layout>
   );
@@ -179,8 +167,10 @@ function ForgotPasswordPage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    await api('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
-    setMessage('Si la cuenta existe, recibirás instrucciones para restablecer la contraseña.');
+    try {
+      await api('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+      setMessage('Si la cuenta existe, recibirás instrucciones para restablecer la contraseña.');
+    } catch { setMessage('No fue posible solicitar la recuperación. Intenta nuevamente.'); }
   }
 
   return (
@@ -195,6 +185,48 @@ function ForgotPasswordPage() {
       </main>
     </Layout>
   );
+}
+
+function AccountActionPage({ action }: { action: 'confirm-email' | 'reset-password' | 'resend-confirmation' }) {
+  const [params] = useState(() => new URLSearchParams(window.location.hash.slice(1)));
+  const [email, setEmail] = useState(params.get('email') ?? '');
+  const [password, setPassword] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const token = params.get('token');
+  const userId = params.get('userId');
+  const missing = action !== 'resend-confirmation' && (!token || (action === 'confirm-email' && !userId));
+
+  useEffect(() => {
+    if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname);
+  }, []);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (missing || busy || done) return;
+    setBusy(true); setMessage('');
+    try {
+      const body = action === 'confirm-email' ? { userId, token } :
+        action === 'reset-password' ? { email, token, newPassword: password } : { email };
+      await api(`/api/auth/${action}`, { method: 'POST', body: JSON.stringify(body) });
+      setDone(true);
+      setMessage(action === 'resend-confirmation' ? 'Si corresponde, recibirás un nuevo enlace.' :
+        action === 'confirm-email' ? 'Correo confirmado. Ya puedes iniciar sesión.' : 'Contraseña actualizada.');
+    } catch { setMessage('No fue posible completar la solicitud. Comprueba el enlace o solicita uno nuevo.'); }
+    finally { setBusy(false); }
+  }
+
+  return <Layout><main>
+    <h1>{action === 'confirm-email' ? 'Confirmar correo' : action === 'reset-password' ? 'Restablecer contraseña' : 'Reenviar confirmación'}</h1>
+    {missing ? <p role="alert">El enlace es incompleto o inválido. Solicita uno nuevo.</p> : !done && <form onSubmit={submit}>
+      {action !== 'confirm-email' && <label>Correo<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>}
+      {action === 'reset-password' && <label>Nueva contraseña<input type="password" autoComplete="new-password" required minLength={8} value={password} onChange={e => setPassword(e.target.value)} /></label>}
+      <button type="submit" disabled={busy}>{busy ? 'Procesando…' : 'Continuar'}</button>
+    </form>}
+    {message && <p role="status">{message}</p>}
+    <Link to="/login">Volver a iniciar sesión</Link>
+  </main></Layout>;
 }
 
 function CoursesPage() {
@@ -319,7 +351,8 @@ function InstructorPage() {
 
   async function addLesson(event: FormEvent<HTMLFormElement>, section: InstructorSection) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const lessonForm = event.currentTarget;
+    const data = new FormData(lessonForm);
     await api(`/api/instructor/sections/${section.id}/lessons`, {
       method: 'POST',
       body: JSON.stringify({
@@ -331,7 +364,7 @@ function InstructorPage() {
         isPreview: data.get('isPreview') === 'on',
       }),
     });
-    event.currentTarget.reset();
+    lessonForm.reset();
     setMessage('Lección agregada.');
     await refreshSelected();
   }
@@ -419,17 +452,17 @@ function NotFoundPage() {
 export function App() {
   return (
     <Routes>
-      <Route path="/" element={<HomePage />} />
       <Route path="/home" element={<Navigate to="/" replace />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/confirm-email" element={<AccountActionPage key="confirm" action="confirm-email" />} />
+      <Route path="/reset-password" element={<AccountActionPage key="reset" action="reset-password" />} />
+      <Route path="/resend-confirmation" element={<AccountActionPage key="resend" action="resend-confirmation" />} />
       <Route path="/courses" element={<CoursesPage />} />
       <Route path="/my-learning" element={<MyLearningPage />} />
       <Route path="/learn/:courseId" element={<LearningCoursePage />} />
       <Route path="/quiz/:quizId" element={<QuizPage />} />
-      <Route path="/certificates" element={<CertificatesPage />} />
-      <Route path="/certificates/verify/:verificationCode" element={<CertificateVerifyPage />} />
       <Route path="/instructor" element={<InstructorPage />} />
       <Route path="/instructor/courses/:courseId/assessments" element={<InstructorAssessmentsPage />} />
       <Route path="*" element={<NotFoundPage />} />
