@@ -6,7 +6,28 @@ on:
   pull_request:
     branches: [main, dev]
 
+permissions:
+  contents: read
+
 jobs:
+  frozen-certificates:
+    if: github.event_name == 'pull_request' && github.head_ref == 'chore/final-engineering-hardening'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check frozen certificate assets and implementation
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git diff --exit-code "$BASE_SHA" "$HEAD_SHA" -- \
+            'frontend/src/*certificate*' 'frontend/src/branding-official.css' \
+            'frontend/public/branding/kognia-*' 'frontend/src/block2.tsx' \
+            'backend/src/Kognia.Domain/Certificates/' \
+            'backend/src/Kognia.Api/Endpoints/Block2Endpoints.cs' \
+            'backend/src/Kognia.Infrastructure/Persistence/Migrations/'
   backend:
     runs-on: ubuntu-latest
     steps:
@@ -32,10 +53,22 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: frontend/package.json
+          cache-dependency-path: frontend/package-lock.json
       - name: Install
-        run: npm install
+        run: npm ci
       - name: Lint
         run: npm run lint
+      - name: Unit tests
+        run: npm test
       - name: Build
         run: npm run build
+      - name: Install browser
+        run: npx playwright install --with-deps chromium
+      - name: Browser smoke tests
+        run: npm run test:e2e
+      - name: Browser test evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: frontend/test-results/

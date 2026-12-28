@@ -5,6 +5,9 @@ on:
     branches: [dev, main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -24,16 +27,24 @@ jobs:
         run: dotnet test backend/Kognia.slnx --configuration Release --no-build
       - name: Frontend install
         working-directory: frontend
-        run: npm install
+        run: npm ci
       - name: Frontend lint
         working-directory: frontend
         run: npm run lint
+      - name: Frontend unit tests
+        working-directory: frontend
+        run: npm test
       - name: Frontend build
         working-directory: frontend
         run: npm run build
       - name: Frontend critical vulnerability audit
         working-directory: frontend
         run: npm audit --audit-level=critical
+      - name: Validate production compose
+        env:
+          MSSQL_SA_PASSWORD: ComposeValidationOnly!123
+          JWT_KEY: compose-validation-only-not-a-production-key
+        run: docker compose -f docker-compose.production.yml config --quiet
       - name: Build API image
         run: docker build -f backend/Dockerfile -t kognia-api:rc .
       - name: Build web image
