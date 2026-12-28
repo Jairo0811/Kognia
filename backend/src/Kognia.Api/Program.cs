@@ -1,4 +1,6 @@
 using Kognia.Api.Endpoints;
+using Kognia.Api.Services;
+using System.Security.Claims;
 using Kognia.Application;
 using Kognia.Infrastructure;
 using Kognia.Infrastructure.Identity;
@@ -21,6 +23,7 @@ if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("
 }
 
 builder.Services.AddProblemDetails();
+builder.Services.AddScoped<AccountEmail>();
 builder.Services.AddOpenApi();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -35,9 +38,12 @@ builder.Services.AddCors(options => options.AddPolicy("KogniaCors", policy =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
         RateLimitPartition.GetFixedWindowLimiter(
-            context.User.Identity?.Name ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 120,
@@ -65,8 +71,8 @@ app.Use(async (context, next) =>
 
 app.UseHttpsRedirection();
 app.UseCors("KogniaCors");
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 using (var scope = app.Services.CreateScope())
@@ -97,11 +103,11 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.MapGet("/health", () => Results.Ok(new { service = "Kognia.Api", status = "ok", utc = DateTimeOffset.UtcNow }));
-app.MapGet("/health/live", () => Results.Ok(new { status = "live", utc = DateTimeOffset.UtcNow }));
+app.MapGet("/health/live", () => Results.Ok(new { status = "live", utc = DateTimeOffset.UtcNow })).DisableRateLimiting();
 app.MapGet("/health/ready", async (KogniaDbContext db) =>
     await db.Database.CanConnectAsync()
         ? Results.Ok(new { status = "ready", utc = DateTimeOffset.UtcNow })
-        : Results.Problem("Database is not ready.", statusCode: StatusCodes.Status503ServiceUnavailable));
+        : Results.Problem("Database is not ready.", statusCode: StatusCodes.Status503ServiceUnavailable)).DisableRateLimiting();
 
 app.MapAuthEndpoints();
 app.MapCatalogEndpoints();
